@@ -52,7 +52,7 @@ app.post(['/api/registro', '/api/auth/register'], (req, res) => {
   task.catch(() => res.status(500).json({ exito: false, mensaje: 'No se pudo completar el registro.' }));
 });
 
-app.post('/api/login', async (req, res) => {
+app.post(['/api/login', '/api/auth/login'], async (req, res) => {
   try {
     const usuario = typeof req.body?.usuario === 'string' ? req.body.usuario.trim() : '';
     const clave = typeof req.body?.clave === 'string' ? req.body.clave : '';
