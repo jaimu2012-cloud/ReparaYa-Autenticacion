@@ -2,11 +2,13 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const fs = require('fs/promises');
 const path = require('path');
+const jwt = require('jsonwebtoken');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'usuarios.json');
+const JWT_SECRET = process.env.JWT_SECRET || 'reparaya-desarrollo-local';
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10kb' }));
@@ -44,7 +46,9 @@ app.post(['/api/registro', '/api/auth/register'], (req, res) => {
       return res.status(409).json({ exito: false, mensaje: 'Este usuario ya está registrado.' });
     }
     const hash = await bcrypt.hash(clave, 12);
-    users.push({ usuario, hash });
+    const nombre = typeof req.body?.nombre === 'string' && req.body.nombre.trim() ? req.body.nombre.trim() : usuario;
+    const email = typeof req.body?.email === 'string' && req.body.email.trim() ? req.body.email.trim() : `${usuario}@correo.com`;
+    users.push({ id: users.length + 1, usuario, nombre, email, hash });
     await writeUsers(users);
     return res.status(201).json({ exito: true, mensaje: '¡Registro exitoso! Ya puedes iniciar sesión.' });
   });
@@ -64,7 +68,11 @@ app.post(['/api/login', '/api/auth/login'], async (req, res) => {
     if (!user || !(await bcrypt.compare(clave, user.hash))) {
       return res.status(401).json({ exito: false, mensaje: 'Usuario o contraseña incorrectos.' });
     }
-    return res.json({ exito: true, mensaje: `¡Bienvenido a ReparaYa, ${user.usuario}! Autenticación exitosa.` });
+    const id = user.id || (users.indexOf(user) + 1);
+    const nombre = user.nombre || user.usuario;
+    const email = user.email || `${user.usuario}@correo.com`;
+    const token = jwt.sign({ id, usuario: user.usuario }, JWT_SECRET, { expiresIn: '2h' });
+    return res.json({ token, usuario: { id, nombre, email } });
   } catch (err) {
     console.error('Error al autenticar:', err);
     return res.status(500).json({ exito: false, mensaje: 'No se pudo validar el acceso.' });
@@ -73,10 +81,17 @@ app.post(['/api/login', '/api/auth/login'], async (req, res) => {
 
 async function iniciarAplicacion() {
   const usuarios = await readUsers();
+  let usuariosCambiaron = false;
+  usuarios.forEach((u, index) => {
+    if (!u.id) { u.id = index + 1; usuariosCambiaron = true; }
+    if (!u.nombre) { u.nombre = u.usuario; usuariosCambiaron = true; }
+    if (!u.email) { u.email = `${u.usuario}@correo.com`; usuariosCambiaron = true; }
+  });
   if (!usuarios.some((u) => u.usuario.toLowerCase() === 'aprendiz')) {
-    usuarios.push({ usuario: 'aprendiz', hash: await bcrypt.hash('ReparaYa2026!', 12) });
-    await writeUsers(usuarios);
+    usuarios.push({ id: usuarios.length + 1, usuario: 'aprendiz', nombre: 'aprendiz', email: 'aprendiz@correo.com', hash: await bcrypt.hash('ReparaYa2026!', 12) });
+    usuariosCambiaron = true;
   }
+  if (usuariosCambiaron) await writeUsers(usuarios);
   app.listen(PORT, () => console.log(`ReparaYa disponible en http://localhost:${PORT}`));
 }
 
