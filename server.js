@@ -48,7 +48,7 @@ app.post(['/api/registro', '/api/auth/register'], (req, res) => {
     const hash = await bcrypt.hash(clave, 12);
     const nombre = typeof req.body?.nombre === 'string' && req.body.nombre.trim() ? req.body.nombre.trim() : usuario;
     const email = typeof req.body?.email === 'string' && req.body.email.trim() ? req.body.email.trim() : `${usuario}@correo.com`;
-    users.push({ id: users.length + 1, usuario, nombre, email, hash });
+    users.push({ id: users.length + 1, usuario, nombre, email, creado: new Date().toISOString(), hash });
     await writeUsers(users);
     return res.status(201).json({ exito: true, mensaje: '¡Registro exitoso! Ya puedes iniciar sesión.' });
   });
@@ -79,6 +79,38 @@ app.post(['/api/login', '/api/auth/login'], async (req, res) => {
   }
 });
 
+function autenticarToken(req, res, next) {
+  const cabecera = req.headers.authorization;
+  if (!cabecera || !cabecera.startsWith('Bearer ')) {
+    return res.status(401).json({ exito: false, mensaje: 'Token no proporcionado.' });
+  }
+  try {
+    req.usuarioToken = jwt.verify(cabecera.slice(7), JWT_SECRET);
+    next();
+  } catch (error) {
+    return res.status(401).json({ exito: false, mensaje: 'Token inválido o vencido.' });
+  }
+}
+
+app.get('/api/usuarios/me', autenticarToken, async (req, res) => {
+  try {
+    const users = await readUsers();
+    const user = users.find((u) => u.id === req.usuarioToken.id || u.usuario === req.usuarioToken.usuario);
+    if (!user) {
+      return res.status(404).json({ exito: false, mensaje: 'Usuario no encontrado.' });
+    }
+    return res.json({
+      id: user.id,
+      nombre: user.nombre || user.usuario,
+      email: user.email || `${user.usuario}@correo.com`,
+      creado: user.creado || '2026-12-01T02:15:00.000Z'
+    });
+  } catch (error) {
+    console.error('Error al obtener perfil:', error);
+    return res.status(500).json({ exito: false, mensaje: 'No se pudo obtener el perfil.' });
+  }
+});
+
 async function iniciarAplicacion() {
   const usuarios = await readUsers();
   let usuariosCambiaron = false;
@@ -86,9 +118,10 @@ async function iniciarAplicacion() {
     if (!u.id) { u.id = index + 1; usuariosCambiaron = true; }
     if (!u.nombre) { u.nombre = u.usuario; usuariosCambiaron = true; }
     if (!u.email) { u.email = `${u.usuario}@correo.com`; usuariosCambiaron = true; }
+    if (!u.creado) { u.creado = '2026-12-01T02:15:00.000Z'; usuariosCambiaron = true; }
   });
   if (!usuarios.some((u) => u.usuario.toLowerCase() === 'aprendiz')) {
-    usuarios.push({ id: usuarios.length + 1, usuario: 'aprendiz', nombre: 'aprendiz', email: 'aprendiz@correo.com', hash: await bcrypt.hash('ReparaYa2026!', 12) });
+    usuarios.push({ id: usuarios.length + 1, usuario: 'aprendiz', nombre: 'aprendiz', email: 'aprendiz@correo.com', creado: '2026-12-01T02:15:00.000Z', hash: await bcrypt.hash('ReparaYa2026!', 12) });
     usuariosCambiaron = true;
   }
   if (usuariosCambiaron) await writeUsers(usuarios);
