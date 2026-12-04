@@ -29,7 +29,7 @@ async function writeUsers(users) {
 
 let pendingRegistration = Promise.resolve();
 
-app.post('/api/registro', (req, res) => {
+app.post(['/api/registro', '/api/auth/register'], (req, res) => {
   const task = pendingRegistration.then(async () => {
     const usuario = typeof req.body?.usuario === 'string' ? req.body.usuario.trim() : '';
     const clave = typeof req.body?.clave === 'string' ? req.body.clave : '';
